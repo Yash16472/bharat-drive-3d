@@ -202,4 +202,228 @@
         traffic.forEach(function (t) { if (Math.abs(t.z - st.z) < 350) t.x += (t.x > 0 ? 0.2 : -0.2); });
         if (mpChan) mpChan.postMessage({ id: myId, x: st.x, z: st.z, color: st.carColor, horn: true });
       }
-      if (name === 'clim') {
+           if (name === 'clim') {
+        st.ac = !st.ac; st.temp = st.ac ? 20 : 28;
+        document.getElementById('vTemp').textContent = st.temp + '°C';
+        document.getElementById('vClim').textContent = st.ac ? 'AC COOL' : 'HEATER';
+      }
+      if (name === 'cam') st.cam = (st.cam + 1) % 3;
+      if (name === 'light') st.lights = (st.lights + 1) % 3;
+      if (name === 'wiper') { st.wipers = !st.wipers; if (st.wipers) st.washer = 40; }
+      if (name === 'belt') {
+        st.belt = !st.belt;
+        document.getElementById('vBelt').textContent = st.belt ? 'BELT OK' : 'NO BELT!';
+        if (!st.belt) tone(880, 0.15);
+      }
+      if (name === 'sport') {
+        st.sport = !st.sport;
+        document.getElementById('vMode').textContent = st.sport ? 'SPORT' : 'NORM';
+        document.getElementById('vMode').style.color = st.sport ? '#f59e0b' : '#38bdf8';
+      }
+      if (name === 'indL') { st.indL = !st.indL; if (st.indL) st.indR = false; }
+      if (name === 'indR') { st.indR = !st.indR; if (st.indR) st.indL = false; }
+      if (name === 'gUp') st.gear = Math.min(5, st.gear + 1);
+      if (name === 'gDn') st.gear = Math.max(-1, st.gear - 1);
+    }
+
+    window.addEventListener('keydown', function (e) {
+      const k = e.key.toLowerCase();
+      st.keys.add(k);
+      if (k === 'h') act('horn');
+      if (k === 'g') act('clim');
+      if (k === 'c') act('cam');
+      if (k === 'l') act('light');
+      if (k === 'k') act('wiper');
+      if (k === 'b') act('belt');
+      if (k === 'm') act('sport');
+      if (k === 'q') act('indL');
+      if (k === 'e') act('indR');
+      if (e.key === 'Shift') act('gUp');
+      if (e.key === 'Control') act('gDn');
+    });
+    window.addEventListener('keyup', function (e) { st.keys.delete(e.key.toLowerCase()); });
+
+    document.querySelectorAll('[data-t]').forEach(function (b) {
+      b.addEventListener('pointerdown', function (e) { e.preventDefault(); act(b.dataset.t); });
+    });
+    document.querySelectorAll('[data-h]').forEach(function (b) {
+      const h = b.dataset.h;
+      b.addEventListener('pointerdown', function (e) { e.preventDefault(); st.holds.add(h); });
+      const off = function () { st.holds.delete(h); };
+      b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off);
+    });
+
+    document.getElementById('zoneSel').onchange = function (e) { st.z = Number(e.target.value); st.x = 0; st.spd = 0; };
+    document.getElementById('nightBtn').onclick = function (e) { st.night = !st.night; e.target.textContent = st.night ? 'Night' : 'Day'; };
+    document.getElementById('heistBtn').onclick = function (e) {
+      st.heist = !st.heist;
+      e.target.textContent = st.heist ? 'BANK HEIST: Escape 3000m!' : 'Mission: Free Ride';
+      e.target.classList.toggle('red', st.heist);
+      if (st.heist) st.z = 200;
+    };
+
+    function drawParts() {
+      const box = document.getElementById('partsBox');
+      box.textContent = '';
+      Object.keys(st.parts).forEach(function (k) {
+        const d = document.createElement('div');
+        d.className = 'pItem';
+        d.textContent = k + ': ' + st.parts[k] + '%';
+        box.appendChild(d);
+      });
+    }
+    document.getElementById('garageBtn').onclick = function () { drawParts(); document.getElementById('modal').style.display = 'flex'; };
+    document.getElementById('closeGar').onclick = function () { document.getElementById('modal').style.display = 'none'; };
+    document.getElementById('carPick').onchange = function (e) { st.carColor = e.target.value; };
+    document.getElementById('transPick').onchange = function (e) {
+      st.manual = e.target.value === 'manual';
+      document.getElementById('vTrans').textContent = st.manual ? 'MANUAL' : 'AUTO';
+    };
+    document.getElementById('fixBtn').onclick = function () { Object.keys(st.parts).forEach(function (k) { st.parts[k] = 100; }); drawParts(); };
+    document.getElementById('rstBtn').onclick = function () { st.crashed = false; st.x = 0; st.spd = 0; document.getElementById('airbag').style.display = 'none'; };
+
+    let tick = 0;
+    function frame() {
+      tick += 0.06;
+      const W = cvs.width, H = cvs.height;
+      const hor = st.cam === 2 ? H * 0.18 : H * 0.44;
+
+      if (!st.crashed) {
+        const gas = st.keys.has('w') || st.keys.has('arrowup') || st.holds.has('gas');
+        const brk = st.keys.has('s') || st.keys.has('arrowdown') || st.holds.has('brk');
+        const lft = st.keys.has('a') || st.keys.has('arrowleft') || st.holds.has('left');
+        const rgt = st.keys.has('d') || st.keys.has('arrowright') || st.holds.has('right');
+
+        const cap = st.manual ? (st.gear <= 0 ? 0.35 : st.gear * 0.25) : 1;
+        const maxS = (st.sport ? 26 : 18) * cap;
+
+        if (gas && (!st.manual || st.gear > 0)) st.spd = Math.min(maxS, st.spd + (st.sport ? 0.45 : 0.28));
+        else if (brk) st.spd = Math.max(-7, st.spd - 0.4);
+        else st.spd *= 0.97;
+
+        const tSteer = (rgt ? 1 : 0) - (lft ? 1 : 0);
+        st.steer += (tSteer - st.steer) * 0.16;
+        st.x += st.steer * 0.025 * (st.spd >= 0 ? 1 : -1) * Math.min(1, Math.abs(st.spd) / 6);
+        st.z += st.spd;
+
+        if (Math.abs(st.x) > 1.05) {
+          if (Math.abs(st.spd) > 14) {
+            st.crashed = true;
+            Object.keys(st.parts).forEach(function (k) { st.parts[k] = Math.max(20, st.parts[k] - 25); });
+            document.getElementById('crashMsg').textContent = st.belt ? 'Seatbelt & Airbags protected you!' : 'WARNING: Seatbelt was unbuckled!';
+            document.getElementById('airbag').style.display = 'flex';
+          } else {
+            st.x = Math.sign(st.x) * 1.02;
+            st.spd *= -0.3;
+          }
+        }
+      }
+
+      ctx.fillStyle = st.night ? '#050814' : '#38bdf8';
+      ctx.fillRect(0, 0, W, hor);
+      ctx.fillStyle = st.night ? '#142615' : '#3f6212';
+      ctx.fillRect(0, hor, W, H - hor);
+
+      const roadBotW = W * 0.88, roadTopW = W * 0.07;
+      const offBot = -st.x * W * 0.36;
+      ctx.fillStyle = '#27272a';
+      ctx.beginPath();
+      ctx.moveTo(W / 2 - roadTopW, hor);
+      ctx.lineTo(W / 2 + roadTopW, hor);
+      ctx.lineTo(W / 2 + roadBotW + offBot, H);
+      ctx.lineTo(W / 2 - roadBotW + offBot, H);
+      ctx.closePath();
+      ctx.fill();
+
+      const stripeShift = (st.z % 120) / 120;
+      for (let i = 1; i <= 18; i++) {
+        const p1 = Math.pow((i - stripeShift) / 18, 2.1);
+        const p2 = Math.pow((i + 0.45 - stripeShift) / 18, 2.1);
+        if (p1 < 0 || p2 > 1) continue;
+        const y1 = hor + p1 * (H - hor), y2 = hor + p2 * (H - hor);
+        const cx1 = W / 2 + offBot * p1, cx2 = W / 2 + offBot * p2;
+        ctx.strokeStyle = '#eab308';
+        ctx.lineWidth = 2 + p1 * 5;
+        ctx.beginPath(); ctx.moveTo(cx1, y1); ctx.lineTo(cx2, y2); ctx.stroke();
+
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 1.5 + p1 * 3;
+        const lanes = new Array(-0.45, 0.45);
+        lanes.forEach(function (lane) {
+          const rw1 = roadTopW + (roadBotW - roadTopW) * p1;
+          const rw2 = roadTopW + (roadBotW - roadTopW) * p2;
+          ctx.beginPath();
+          ctx.moveTo(cx1 + lane * rw1, y1);
+          ctx.lineTo(cx2 + lane * rw2, y2);
+          ctx.stroke();
+        });
+      }
+
+      landmarks.forEach(function (lm) {
+        const dz = lm.z - st.z;
+        if (dz > 20 && dz < 1800) {
+          const p = Math.pow(1 - dz / 1800, 2.2);
+          const y = hor + p * (H - hor);
+          const rw = roadTopW + (roadBotW - roadTopW) * p;
+          const cx = W / 2 + offBot * p;
+          const sc = 0.25 + p * 1.4;
+
+          if (lm.type === 'toll') {
+            ctx.fillStyle = '#1d4ed8';
+            ctx.fillRect(cx - rw * 1.05, y - 55 * sc, rw * 2.1, 18 * sc);
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold ' + Math.max(9, Math.round(13 * sc)) + 'px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(lm.name, cx, y - 42 * sc);
+          } else {
+            const mx = cx + (lm.type === 'taj' || lm.type === 'wb' ? rw * 1.35 : -rw * 1.35);
+            ctx.fillStyle = lm.color;
+            ctx.fillRect(mx - 45 * sc, y - 70 * sc, 90 * sc, 70 * sc);
+            if (lm.type === 'gate') {
+              ctx.fillStyle = st.night ? '#050814' : '#38bdf8';
+              ctx.fillRect(mx - 16 * sc, y - 42 * sc, 32 * sc, 42 * sc);
+            }
+            if (lm.type === 'taj' || lm.type === 'wb') {
+              ctx.beginPath();
+              ctx.arc(mx, y - 70 * sc, 26 * sc, Math.PI, 0);
+              ctx.fill();
+            }
+            ctx.fillStyle = '#fde047';
+            ctx.font = 'bold ' + Math.max(9, Math.round(12 * sc)) + 'px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(lm.name, mx, y - 80 * sc);
+          }
+        }
+      });
+
+      traffic.forEach(function (t) {
+        t.z += t.spd;
+        if (t.z - st.z < -200) t.z = st.z + 2400;
+        if (t.z - st.z > 2600) t.z = st.z - 100;
+        const dz = t.z - st.z;
+        if (dz > 15 && dz < 1600) {
+          const p = Math.pow(1 - dz / 1600, 2.2);
+          const y = hor + p * (H - hor);
+          const rw = roadTopW + (roadBotW - roadTopW) * p;
+          const cx = W / 2 + offBot * p + t.x * rw;
+          const cw = (t.auto ? 38 : 56) * (0.2 + p * 1.3);
+          const ch = (t.auto ? 42 : 34) * (0.2 + p * 1.3);
+          ctx.fillStyle = t.auto ? '#facc15' : '#e2e8f0';
+          ctx.fillRect(cx - cw / 2, y - ch, cw, ch);
+        }
+      });
+
+      peers.forEach(function (pr) {
+        const dz = pr.z - st.z;
+        if (dz > 15 && dz < 1600) {
+          const p = Math.pow(1 - dz / 1600, 2.2);
+          const y = hor + p * (H - hor);
+          const rw = roadTopW + (roadBotW - roadTopW) * p;
+          const cx = W / 2 + offBot * p + pr.x * rw;
+          const cw = 58 * (0.2 + p * 1.3), ch = 36 * (0.2 + p * 1.3);
+          ctx.fillStyle = pr.color || '#f59e0b';
+          ctx.fillRect(cx - cw / 2, y - ch, cw, ch);
+        }
+      });
+
+      if (st.lights > 0 && st.night) {
