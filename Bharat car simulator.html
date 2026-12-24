@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bharat Drive 3D — India Car Simulator</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: system-ui, sans-serif; color: #fff; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    #topHud { position: fixed; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; z-index: 10; pointer-events: none; }
+    .box { pointer-events: auto; background: rgba(15, 23, 42, 0.85); border: 1px solid #475569; border-radius: 10px; padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
+    button, select, input { background: #1e293b; color: #fff; border: 1px solid #64748b; border-radius: 7px; padding: 6px 9px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    button.red { background: #dc2626; border-color: #f87171; }
+    input { width: 80px; cursor: text; }
+
+    #revCam { display: none; position: fixed; top: 64px; right: 10px; width: 200px; height: 112px; border: 2px solid #22c55e; border-radius: 10px; background: #090d16; z-index: 12; }
+    #dash { position: fixed; bottom: 92px; left: 50%; transform: translateX(-50%); background: rgba(9, 13, 22, 0.9); border: 2px solid #334155; border-radius: 14px; padding: 7px 14px; display: flex; gap: 14px; align-items: center; pointer-events: none; z-index: 9; }
+    .g { text-align: center; }
+    .g b { display: block; font-size: 18px; color: #38bdf8; }
+    .g span { font-size: 10px; color: #94a3b8; }
+    .ind { font-size: 18px; color: #334155; font-weight: 900; }
+    .ind.on { color: #22c55e; }
+
+    #controls { position: fixed; bottom: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; align-items: flex-end; gap: 6px; pointer-events: none; z-index: 11; }
+    .grp { pointer-events: auto; display: flex; flex-wrap: wrap; gap: 5px; max-width: 48%; }
+    .btn { padding: 12px 13px; font-size: 12px; border-radius: 10px; background: rgba(30, 41, 59, 0.9); }
+    .gas { background: #16a34a !important; padding: 14px 18px; }
+    .brk { background: #dc2626 !important; padding: 14px 16px; }
+    .hrn { background: #eab308 !important; color: #000 !important; }
+
+    #modal { display: none; position: fixed; inset: 0; background: rgba(2, 6, 23, 0.85); z-index: 25; align-items: center; justify-content: center; padding: 16px; }
+    #card { background: #0f172a; border: 1px solid #475569; border-radius: 14px; max-width: 460px; width: 100%; padding: 16px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+    .pItem { background: #1e293b; padding: 8px; border-radius: 8px; display: flex; justify-content: space-between; font-size: 12px; }
+    #airbag { display: none; position: fixed; inset: 0; background: rgba(241, 245, 249, 0.94); color: #0f172a; z-index: 30; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <canvas id="revCam" width="200" height="112"></canvas>
+
+  <div id="topHud">
+    <div class="box">
+      <select id="zoneSel">
+        <option value="0">New Delhi (India Gate)</option>
+        <option value="4000">Haryana (NH-44 / Gurugram)</option>
+        <option value="8500">UP — Agra (Taj Mahal)</option>
+        <option value="13500">Bihar — Chapra District (BR-04)</option>
+        <option value="18500">West Bengal (Howrah & Victoria)</option>
+      </select>
+      <button id="heistBtn">Mission: Free Ride</button>
+      <button id="nightBtn">Day</button>
+      <button id="garageBtn">Garage & Parts</button>
+    </div>
+    <div class="box">
+      <input id="mpRoom" placeholder="Room Code" maxlength="6" />
+      <button id="mpBtn">Join Local MP</button>
+      <span id="mpStat">Solo</span>
+    </div>
+  </div>
+
+  <div id="dash">
+    <span id="iL" class="ind">◀</span>
+    <div class="g"><b id="vSpd">0</b><span>KM/H</span></div>
+    <div class="g"><b id="vGear">D</b><span id="vTrans">AUTO</span></div>
+    <div class="g"><b id="vTemp">22°C</b><span id="vClim">AC COOL</span></div>
+    <div class="g"><b id="vMode">NORM</b><span id="vBelt">BELT OK</span></div>
+    <span id="iR" class="ind">▶</span>
+  </div>
+
+  <div id="controls">
+    <div class="grp">
+      <button class="btn" data-h="left">◀</button>
+      <button class="btn" data-h="right">▶</button>
+      <button class="btn hrn" data-t="horn">H · Horn</button>
+      <button class="btn" data-t="clim">G · AC/Heat</button>
+      <button class="btn" data-t="indL">Q · ◀Ind</button>
+      <button class="btn" data-t="indR">E · Ind▶</button>
+    </div>
+    <div class="grp" style="justify-content:flex-end;">
+      <button class="btn" data-t="cam">C · Cam</button>
+      <button class="btn" data-t="light">L · Light</button>
+      <button class="btn" data-t="wiper">K · Wiper</button>
+      <button class="btn" data-t="belt">B · Belt</button>
+      <button class="btn" data-t="sport">M · Sport</button>
+      <button class="btn" data-t="gDn">Gear-</button>
+      <button class="btn" data-t="gUp">Gear+</button>
+      <button class="btn brk" data-h="brk">BRK/REV</button>
+      <button class="btn gas" data-h="gas">GAS</button>
+    </div>
+  </div>
+
+  <div id="modal">
+    <div id="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3 style="margin:0;">Indian Car Garage & Settings</h3>
+        <button id="closeGar">✕</button>
+      </div>
+      <div class="grid">
+        <label>Car:
+          <select id="carPick">
+            <option value="#2563eb">Desi Hatchback (Blue)</option>
+            <option value="#f8fafc">Compact SUV (White)</option>
+            <option value="#dc2626">Executive Sedan (Red)</option>
+            <option value="#1e293b">4x4 SUV (Black)</option>
+          </select>
+        </label>
+        <label>Mode:
+          <select id="transPick">
+            <option value="auto">Automatic</option>
+            <option value="manual">Manual (R,N,1-5)</option>
+          </select>
+        </label>
+      </div>
+      <div class="grid" id="partsBox"></div>
+      <button id="fixBtn" style="width:100%;background:#16a34a;">Repair All Basic Car Parts</button>
+    </div>
+  </div>
+
+  <div id="airbag">
+    <h2>AIRBAG DEPLOYED!</h2>
+    <p id="crashMsg">Seatbelt protected you.</p>
+    <button id="rstBtn">Reset Car</button>
+  </div>
+
+  <script>
+    const cvs = document.getElementById('c');
+    const ctx = cvs.getContext('2d');
+    const revCvs = document.getElementById('revCam');
+    const revCtx = revCvs.getContext('2d');
+
+    function resize() {
+      cvs.width = window.innerWidth;
+      cvs.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    const st = {
+      x: 0, z: 0, spd: 0, steer: 0, gear: 1, manual: false, sport: false,
+      lights: 0, wipers: false, washer: 0, belt: true, ac: true, temp: 22,
+      cam: 0, indL: false, indR: false, night: false, heist: false, crashed: false,
+      carColor: '#2563eb', keys: new Set(), holds: new Set(),
+      parts: { Engine: 100, Radiator: 100, Battery: 100, Brakes: 100, Suspension: 100, Tires: 100 }
+    };
+
+    const landmarks = [
+      { z: 450, name: 'NEW DELHI · INDIA GATE', color: '#c97b53', type: 'gate' },
+      { z: 2200, name: 'DELHI - HARYANA FASTag TOLL', color: '#1d4ed8', type: 'toll' },
+      { z: 4500, name: 'HARYANA · NH-44 GURUGRAM', color: '#38bdf8', type: 'city' },
+      { z: 6800, name: 'YAMUNA EXPRESSWAY TOLL', color: '#1d4ed8', type: 'toll' },
+      { z: 9000, name: 'UTTAR PRADESH · TAJ MAHAL', color: '#f8fafc', type: 'taj' },
+      { z: 11500, name: 'UP - BIHAR BORDER TOLL', color: '#1d4ed8', type: 'toll' },
+      { z: 14000, name: 'BIHAR · CHAPRA DISTRICT (BR-04)', color: '#d97706', type: 'chapra' },
+      { z: 16500, name: 'BIHAR - WEST BENGAL TOLL', color: '#1d4ed8', type: 'toll' },
+      { z: 19200, name: 'WEST BENGAL · HOWRAH & VICTORIA', color: '#64748b', type: 'wb' }
+    ];
+
+    const traffic = [];
+    for (let i = 0; i < 24; i++) {
+      traffic.push({
+        x: (i % 2 === 0 ? -0.42 : 0.42),
+        z: 300 + i * 850,
+        spd: (i % 2 === 0 ? 4 : -3.5),
+        auto: i % 3 === 0
+      });
+    }
+
+    // Same-browser / multi-tab Multiplayer via BroadcastChannel
+    let mpChan = null;
+    const peers = new Map();
+    document.getElementById('mpBtn').onclick = function () {
+      const code = document.getElementById('mpRoom').value.trim() || '1234';
+      document.getElementById('mpRoom').value = code;
+      if (mpChan) mpChan.close();
+      mpChan = new BroadcastChannel('bharat-drive-' + code);
+      document.getElementById('mpStat').textContent = 'Room: ' + code;
+      mpChan.onmessage = function (ev) {
+        peers.set(ev.data.id, ev.data);
+        if (ev.data.horn) playHorn();
+      };
+    };
+    const myId = Math.random().toString(36).slice(2, 7);
+
+    // Web Audio Horn
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const actx = new AC();
+    function tone(f, d) {
+      if (actx.state === 'suspended') actx.resume();
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'sawtooth'; o.frequency.value = f; g.gain.value = 0.05;
+      o.connect(g); g.connect(actx.destination);
+      o.start(); o.stop(actx.currentTime + d);
+    }
+    function playHorn() { tone(510, 0.25); setTimeout(function () { tone(640, 0.3); }, 45); }
+
+    function act(name) {
+      if (name === 'horn') {
+        playHorn();
+        traffic.forEach(function (t) { if (Math.abs(t.z - st.z) < 350) t.x += (t.x > 0 ? 0.2 : -0.2); });
+        if (mpChan) mpChan.postMessage({ id: myId, x: st.x, z: st.z, color: st.carColor, horn: true });
+      }
+      if (name === 'clim') {
