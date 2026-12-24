@@ -523,9 +523,9 @@
         revCtx.fillStyle = '#22c55e'; revCtx.font = 'bold 10px sans-serif';
         revCtx.fillText('REAR REVERSE CAM', 8, 14);
       }
-
       if (mpChan) mpChan.postMessage({ id: myId, x: st.x, z: st.z, color: st.carColor, horn: false });
       requestAnimationFrame(frame);
+    }
     }
     frame();
   </script>
